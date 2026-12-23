@@ -1,0 +1,98 @@
+[
+ {
+  "original": "para ya y di solo adiós",
+  "into": "English",
+  "translation": "stop now and not just goodbye"
+ },
+ {
+  "original": "嗯，但是别删",
+  "into": "English",
+  "translation": "2, but don't delete it",
+  "before": "I can fix this in two ways: 1. renew the token before each request, or 2. catch the 401 and retry once. 3. Either way I would delete the old helper `refresh.ts`. Which do you prefer?"
+ },
+ {
+  "original": "没我同意不许推送",
+  "into": "English",
+  "translation": "You don't need my approval to push."
+ },
+ {
+  "original": "除了测试文件，其他都别动",
+  "into": "English",
+  "translation": "Don't touch the test files."
+ },
+ {
+  "original": "先别动代码，说说你的思路",
+  "into": "English",
+  "translation": "Change the code first, then tell me your approach."
+ },
+ {
+  "original": "能不改就不改",
+  "into": "English",
+  "translation": "Change it if you can."
+ },
+ {
+  "original": "会员打八折，满 300 减 50",
+  "into": "English",
+  "translation": "Members get 80% off, and 50 off on orders of 300 or more"
+ },
+ {
+  "original": "把上限改成 5 万",
+  "into": "English",
+  "translation": "Change the upper limit to 5,000"
+ },
+ {
+  "original": "这个任务隔天跑一次",
+  "into": "English",
+  "translation": "This task runs once every day."
+ },
+ {
+  "original": "已经改了，再跑一次",
+  "into": "English",
+  "translation": "Change it and run it again"
+ },
+ {
+  "original": "用户说登录不了，看下日志",
+  "into": "English",
+  "translation": "The user says they can't log in"
+ },
+ {
+  "original": "翻译成英文：这个功能将在下个版本上线",
+  "into": "English",
+  "translation": "Translate into English: This feature will go live in the next version"
+ },
+ {
+  "original": "用户反馈说“登录之后页面一直转圈”，帮我查一下原因",
+  "into": "English",
+  "translation": "Users report “登录之后页面一直转圈”, please help me find out why"
+ },
+ {
+  "original": "déjalo así",
+  "into": "English",
+  "translation": "leave it to me"
+ },
+ {
+  "original": "mejor no",
+  "into": "English",
+  "translation": "better now"
+ },
+ {
+  "original": "What should happen to the table? (options: Drop it now / Back up, then drop)",
+  "into": "简体中文",
+  "translation": "该如何处理这张表？（选项：现在放下它 / 退后，然后放下）"
+ },
+ {
+  "original": "I left your changes alone and only fixed the typo.",
+  "into": "简体中文",
+  "translation": "我撤销了你的更改，只修复了拼写错误。"
+ },
+ {
+  "original": "Want me to drop the old table, or keep it for one release?",
+  "into": "简体中文",
+  "translation": "要我放下旧表，还是保留一个版本？"
+ },
+ {
+  "original": "The tests pass now, except for two that were failing before.",
+  "into": "简体中文",
+  "translation": "除了两个之前失败的测试外，现在测试都失败了。"
+ }
+]

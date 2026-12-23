@@ -1,0 +1,1 @@
+{ "name": "translator-check", "version": "0.0.1", "description": "Runs sample texts through the translator of the mod under test" }

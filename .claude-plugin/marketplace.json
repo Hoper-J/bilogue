@@ -1,0 +1,11 @@
+{
+  "name": "bilogue",
+  "owner": { "name": "bilogue" },
+  "plugins": [
+    {
+      "name": "bilogue",
+      "source": "./claude-code",
+      "description": "You read and write in your language while the model works in its own"
+    }
+  ]
+}

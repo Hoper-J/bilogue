@@ -1,0 +1,8 @@
+# Python
+__pycache__/
+
+# macOS
+.DS_Store
+
+# One person's own settings for Claude Code
+.claude/settings.local.json

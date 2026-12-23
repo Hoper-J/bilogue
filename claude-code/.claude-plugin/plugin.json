@@ -1,0 +1,35 @@
+{
+  "name": "bilogue",
+  "version": "0.1.0",
+  "description": "You read and write in your language while the model works in its own",
+  "license": "MIT",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "promptLanguage": {
+      "type": "string",
+      "title": "Translate prompts into",
+      "description": "The language Claude reads and writes. What you type can be in any language. Empty: the language set in Claude Code, or English"
+    },
+    "promptTranslator": {
+      "type": "string",
+      "title": "Translate prompts with",
+      "description": "The model, such as sonnet or opus, that translates what you write. Empty: sonnet"
+    },
+    "replyLanguage": {
+      "type": "string",
+      "title": "Translate replies into",
+      "description": "The language you read, such as Spanish or 简体中文"
+    },
+    "replyTranslator": {
+      "type": "string",
+      "title": "Translate replies with",
+      "description": "The model, such as haiku or sonnet, that translates what you read. Empty: haiku for replies, sonnet for questions and plans"
+    },
+    "bilingual": {
+      "type": "boolean",
+      "title": "Show both languages",
+      "description": "Off: only your language, where Claude Code allows it",
+      "default": true
+    }
+  }
+}
