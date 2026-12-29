@@ -145,7 +145,7 @@ const remembered = new Map<string, string>()
 export const remember = (id: string, text: string): void => void remembered.set(id, text)
 
 /** The same prompt, whether Claude Code shows it with a pasted block's tags or without. */
-const promptId = (sent: string): string => idOf(withoutPasteTags(sent).replace(/\s+/g, ' ').trim())
+export const promptId = (sent: string): string => idOf(withoutPasteTags(sent).replace(/\s+/g, ' ').trim())
 
 /** These words for each row of the conversation that holds the same prompt. */
 async function wordsByRow($: EngineInterface, id: string, typed: string): Promise<Record<string, string>> {

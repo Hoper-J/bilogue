@@ -3,6 +3,7 @@ import type { EngineInterface, PluginOptions } from 'claude-code'
 import { ENGLISH, isSame, lookUp, nameFor, tellingWritingSystems } from './languages'
 import type { Language } from './languages'
 import { setUp } from './setup'
+import type { Chosen } from './setup'
 import { CAREFUL, QUICK } from './translator'
 import type { Request } from './translator'
 import { prepareWords, say } from './words'
@@ -81,18 +82,23 @@ export async function open($: EngineInterface, choices: Choices, translator?: st
   return found
 }
 
+/** The translator that is asked what the name of a language stands for. */
+export const translatorOfNames = (choices: Choices): string => choices.replyTranslator || CAREFUL
+
 /** Finds out what is not known yet, tells the user what does not fit, and asks for what is missing. */
 export async function settleLanguages($: EngineInterface, choices: Choices, { isInteractive }: { isInteractive: boolean }): Promise<void> {
-  const { replyLanguage, promptLanguage, chosen, clientLanguage } = await open($, choices, choices.replyTranslator || CAREFUL)
+  // A notice from before the settings changed may not be true any more.
+  $.ui.status(undefined)
+  const { replyLanguage, promptLanguage, chosen, clientLanguage } = await open($, choices, translatorOfNames(choices))
   if (choices.replyLanguage === '') {
-    $.ui.status(`choose a language in /config, under "${say('replyLanguage')}"`)
-    if (isInteractive) await setUp($, undefined, clientLanguage)
+    const use = (one: Chosen) => (current = directionsBetween(one.replyLanguage, one.promptLanguage ?? promptLanguage, choices))
+    const isChosen = isInteractive && (await setUp($, clientLanguage, translatorOfNames(choices), use))
+    if (!isChosen) $.ui.status(`choose a language in /config, under "${say('replyLanguage')}"`)
     return
   }
   if (replyLanguage === undefined || current === undefined) return $.ui.status(say('notALanguage', choices.replyLanguage, say('replyLanguage')))
 
   await prepareWords($, current.toDecideBy, current.toModel)
   if (choices.promptLanguage !== '' && chosen === undefined) $.ui.status(say('notALanguage', choices.promptLanguage, say('promptLanguage')))
-  else $.ui.status(clientLanguage !== undefined && !isSame(clientLanguage, promptLanguage) ? say('mayAnswer', nameFor(replyLanguage, clientLanguage), 'Language') : undefined)
-  if (isInteractive) await setUp($, replyLanguage, clientLanguage)
+  else if (clientLanguage !== undefined && !isSame(clientLanguage, promptLanguage)) $.ui.status(say('mayAnswer', nameFor(replyLanguage, clientLanguage), 'Language'))
 }

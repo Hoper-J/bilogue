@@ -2,7 +2,8 @@ import type { EngineInterface, RenderElement } from 'claude-code'
 
 import { typedFor } from './kept'
 import type { Typed } from './kept'
-import { askForPiece, needsTranslation, learn, theirsOf } from './learn'
+import { askForPiece, learn, needsTranslation, signFor, theirsOf } from './learn'
+import type { Theirs } from './learn'
 import { dedent, split } from './split'
 import type { Piece } from './split'
 import type { Request } from './translator'
@@ -49,8 +50,8 @@ const column = (...children: Element[]): Element => ({ type: 'Box', props: { fle
 const markdown = (text: string, isDim = false): Element => ({ type: 'Markdown', props: { text: dedent(text), ...(isDim && { dimColor: true }) } })
 const line = (text: string, isDim = false): Element => ({ type: 'Text', props: isDim ? { dimColor: true } : {}, children: [text] })
 
-/** An answer, cut into its pieces, with the translation of each: '' where there is none to add. */
-type Translated = { pieces: readonly Piece[]; theirs: readonly string[] }
+/** An answer, cut into its pieces, with what is known of the translation of each. */
+type Translated = { pieces: readonly Piece[]; theirs: readonly Theirs[] }
 
 /** The drawing with what is known in the reply language put in. */
 function inReplyLanguage(tree: RenderElement, typed: ReadonlyMap<string, Typed>, translated: ReadonlyMap<string, Translated>, isBilingual: boolean): RenderElement {
@@ -59,8 +60,8 @@ function inReplyLanguage(tree: RenderElement, typed: ReadonlyMap<string, Typed>,
     if (element.type === 'Text') return words && column(line(words.typed), ...(isBilingual ? [line(`→ ${words.sent}`, true)] : []))
     if (answer === undefined) return undefined
     const drawn = answer.pieces.flatMap(({ text: own }, at) => {
-      const theirs = answer.theirs[at]
-      if (!theirs) return [markdown(own)]
+      const [theirs, sign] = [answer.theirs[at], signFor(answer.theirs, at)]
+      if (!theirs) return sign ? [column(markdown(own), line(sign, true))] : [markdown(own)]
       return isBilingual ? [column(markdown(own, true), markdown(theirs))] : [markdown(theirs)]
     })
     return { type: 'Box', props: { flexDirection: 'column', rowGap: 1 }, children: drawn }
@@ -100,7 +101,6 @@ export async function drawChat($: EngineInterface, tree: RenderElement, id: stri
   for (const [at, text] of answers.entries()) {
     const pieces = split(text)
     const theirs = await theirsOf($, pieces, request)
-    // The original stands until all of it is there, as it does in a reply.
     if (theirs === undefined) $.clock.after(0, () => learnWhenStill($, `${id}/${at}`, text, request))
     else if (theirs.some(one => one !== '')) translated.set(text, { pieces, theirs })
   }

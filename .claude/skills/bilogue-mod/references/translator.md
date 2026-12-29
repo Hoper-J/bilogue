@@ -30,7 +30,7 @@ What the code checks, because it can know it:
 
 What it does not check is the language. That is for the translator to judge: see [below](#why-the-code-does-not-check-the-language).
 
-When a check fails, a prompt is not sent, and a reply is shown as it is. There is no second try. The same function serves both directions.
+When a check fails, a prompt is not sent, and a reply is shown as it is, with a line that says so. There is no second try. The same function serves both directions.
 
 Set `timeoutMs`. The user's prompt waits for this call, and without it a stuck request waits without end.
 

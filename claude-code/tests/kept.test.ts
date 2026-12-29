@@ -126,6 +126,20 @@ describe('with the conversation', () => {
     expect(held.size).toBe(0)
   })
 
+  for (const [name, left] of [['had failed', false], ['was on its way', null]] as const) {
+    test(`is asked about again a piece that ${name} when the mod was loaded anew, such as for another translator`, SPANISH, async ($, on) => {
+      const clock = mock.clock(on)
+      drawnByEngine(on)
+      const asked = translator(on, { [EN]: ES })
+      opened(on, { [replyName(EN)]: encode([left]) })
+      const ui = await $.ui.mount(reply(EN))
+      for (const sign of ['…', 'Could not']) expect(await seen(ui)).not.toContain(sign)
+      await clock.advance(2000)
+      expect(asked.length).toBe(1)
+      expect(await seen(ui)).toContain(ES)
+    })
+  }
+
   test('is kept nothing for a reply without words', SPANISH, async ($, on) => {
     const clock = mock.clock(on)
     drawnByEngine(on)

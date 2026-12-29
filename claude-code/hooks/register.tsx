@@ -1,12 +1,15 @@
 import type { ApiContentBlock, ElementTable, EngineInterface, PromptOrigin, Register, RenderViewport } from 'claude-code'
 
 import { findComment } from './answers'
+import { bringBack, keepForOthers, sentBefore } from './box'
 import { BTW, drawChat, lastAnswerIn } from './btw'
 import { answersIn, toOwnWords, translateDialog } from './dialog'
-import { choicesIn, defaultOf, directions, open, openByName, settleLanguages } from './directions'
+import { choicesIn, defaultOf, directions, open, openByName, settleLanguages, translatorOfNames } from './directions'
 import { answersFor, cameBack, changesFor, commentFor, keepAnswers, keepComment, keepTyped, remember, typedFor } from './kept'
 import type { Typed } from './kept'
-import { askForPiece, learn, needsTranslation, textId, theirsOf } from './learn'
+import { lookUp } from './languages'
+import { COMING, askForPiece, learn, needsTranslation, signFor, textId, theirsOf } from './learn'
+import type { Theirs } from './learn'
 import { lookAtPlans, settled, startOver, withPlan } from './plan'
 import { withPastes } from './protect'
 import { dedent, rowsOf, split } from './split'
@@ -44,17 +47,29 @@ function look(surface: string, viewport: RenderViewport | undefined): NonNullabl
   return view
 }
 
-/** Whether a reply with its translation leaves room on the screen for the prompt and the input box. */
-function fits(pieces: readonly Piece[], theirs: readonly string[]): boolean {
+/**
+ * Whether a reply with its translation leaves room on the screen for the prompt and the input box. What is still on its way is
+ * taken to be as long as the original.
+ */
+function fits(pieces: readonly Piece[], theirs: readonly Theirs[]): boolean {
   if (view === undefined) return true
   const { columns, rows } = view
-  const used = pieces.reduce((sum, piece, at) => sum + rowsOf(piece.text, columns - 4) + rowsOf(theirs[at]!, columns - 4) + 1, 0)
+  const used = pieces.reduce((sum, piece, at) => sum + rowsOf(piece.text, columns - 4) + rowsOf(theirs[at] === null ? piece.text : theirs[at] || '', columns - 4) + 1, 0)
   return used <= rows - 12
 }
 
-/** A text with each piece that has a translation replaced by it. */
-const withTranslations = (pieces: readonly Piece[], theirs: readonly string[]): string =>
-  pieces.map((piece, at) => (theirs[at] || piece.text) + piece.gap).join('')
+/** A text with each piece that has a translation replaced by it, and a sign behind one that has none yet or gets none. */
+const withTranslations = (pieces: readonly Piece[], theirs: readonly Theirs[]): string =>
+  pieces
+    .map((piece, at) => {
+      const sign = signFor(theirs, at)
+      return (theirs[at] || piece.text) + (sign && `\n\n${sign}`) + piece.gap
+    })
+    .join('')
+
+/** The translation of a text that stands apart from the original. Where nothing could be translated, only the sign for that. */
+const translationOf = (pieces: readonly Piece[], theirs: readonly Theirs[]): string =>
+  theirs.some(Boolean) ? withTranslations(pieces, theirs) : signFor(theirs, theirs.lastIndexOf(false))
 
 // The pieces of the replies written since the mod loaded.
 const heard = new Set<string>()
@@ -88,7 +103,7 @@ async function placeUnder($: EngineInterface, pieces: readonly Piece[], request:
   const id = textId(request.to, pieces)
   // The code stands in the reply above.
   const withoutCode = pieces.map(piece => (piece.isCode ? { ...piece, text: '', gap: '' } : piece))
-  await $.state.set({ plugin: 'bilogue', key: 'placed', id }, withTranslations(withoutCode, theirs))
+  await $.state.set({ plugin: 'bilogue', key: 'placed', id }, translationOf(withoutCode, theirs))
   await $.ui.place({ id })
 }
 
@@ -224,11 +239,15 @@ export const register: Register = (on, options) => {
     return next(described === undefined ? e : { ...e, ...described })
   })
 
-  // A translator that cannot be used is refused right there. Otherwise a slip in its name would show with the next prompt.
+  // A translator that cannot be used and a language that is none are refused right there. Otherwise a slip would show with the
+  // next prompt, and one in the reply language would let that prompt out as it was typed.
   on('config.set', async ($, e, next) => {
     const setting = settingIn(e.key, $.plugin.name)
-    const model = setting === 'promptTranslator' || setting === 'replyTranslator' ? String(e.value).trim() : ''
-    return model === '' || (await canUse($, model)) ? next(e) : { deny: say('cannotUseModel', model) }
+    const named = String(e.value).trim()
+    if (named === '') return next(e)
+    if (setting === 'promptTranslator' || setting === 'replyTranslator') return (await canUse($, named)) ? next(e) : { deny: say('cannotUseModel', named) }
+    if (setting === 'promptLanguage' || setting === 'replyLanguage') return (await lookUp($, named, translatorOfNames(choices))) ? next(e) : { deny: say('cannotUseLanguage', named) }
+    return next(e)
   })
 
   // ---------------------------------------------------------------- From the user to the model
@@ -237,8 +256,12 @@ export const register: Register = (on, options) => {
   on('prompt.submit', async ($, e, next) => {
     const use = directions()
     if (use === undefined || e.command || e.isMeta || !isTheirs(e.origin)) return next(e)
-    const work = forTheModel($, e.text, use.toModel).then(async sent => {
-      if (sent !== undefined) await keepTyped($, sent, e.text)
+    const before = sentBefore(e.text)
+    const work = (before === undefined ? forTheModel($, e.text, use.toModel) : Promise.resolve(before)).then(async sent => {
+      if (sent === undefined) return undefined
+      await keepTyped($, sent, e.text)
+      // Only what was typed into the box comes back into it. The prompt does not wait for this.
+      if (e.origin.kind === 'composer') $.clock.after(0, () => keepForOthers($, sent, e.text))
       return sent
     })
     const sent = await inOrder(work)
@@ -405,7 +428,6 @@ export const register: Register = (on, options) => {
     const pieces = split(e.props.text)
     const theirs = await theirsOf($, pieces, request)
 
-    // The original stands until every piece is there, so that the text moves only once.
     if (theirs === undefined) {
       // Older replies are translated as they come into view. The classic view has printed them for good.
       const isWanted = isClassic ? pieces.some(piece => heard.has(piece.text)) : e.surface !== 'terminal' || Boolean(e.props.onScreen)
@@ -420,20 +442,21 @@ export const register: Register = (on, options) => {
     // Claude Code puts this mark behind a summary of what the model wrote, but not in a drawing of ours.
     const marked = e.props.isSummary ? theirs.findLastIndex(text => text !== '') : -1
     const { Box, Markdown, Text } = $.ui.resolve(e)
+    // Claude Code leaves a line free above a reply, and the text would jump up without it.
     return (
-      <Box flexDirection="row">
+      <Box flexDirection="row" marginTop={e.surface === 'terminal' ? 1 : 0}>
         <Text>{e.props.isFirstOfReply ? '● ' : '  '}</Text>
         <Box flexDirection="column" rowGap={1} flexShrink={1}>
-          {pieces.map((piece, at) =>
-            theirs[at] ? (
+          {pieces.map((piece, at) => {
+            const [translation, sign] = [theirs[at], signFor(theirs, at)]
+            return (
               <Box flexDirection="column">
-                <Markdown dimColor text={dedent(piece.text) + (at === marked ? ' · summary' : '')} />
-                <Markdown text={dedent(theirs[at])} />
+                <Markdown dimColor={Boolean(translation)} text={dedent(piece.text) + (at === marked ? ' · summary' : '')} />
+                {translation ? <Markdown text={dedent(translation)} /> : null}
+                {sign === '' ? null : <Text dimColor>{sign}</Text>}
               </Box>
-            ) : (
-              <Markdown text={dedent(piece.text)} />
-            ),
-          )}
+            )
+          })}
         </Box>
       </Box>
     )
@@ -513,17 +536,9 @@ export const register: Register = (on, options) => {
     )
   })
 
-  // What was sent comes back into the input box with the up arrow, and with Esc right after sending or a rewind ("engine"). What
-  // the user typed for it is drawn beneath, inside the box but not as part of the draft: it is never sent, and Claude Code takes it
-  // away with the next change. Only a mod that reads the box may draw there.
+  // An earlier prompt comes back into the input box with the up arrow, and with Esc right after sending or a rewind ("engine").
   on('prompt.change', { origin: { kind: /^(history|engine)$/ } }, ($, e, next) => {
-    if (directions() !== undefined)
-      $.clock.after(0, async () => {
-        const { text } = await $.prompt.read()
-        const words = await typedFor($, text)
-        const end = text.length
-        if (words !== undefined) await $.prompt.paint({ text, decorations: [{ start: end, end, virtualText: `\n← ${words.typed}`, dimColor: true }] })
-      })
+    if (directions() !== undefined) $.clock.after(0, () => bringBack($, isBilingual))
     return next(e)
   })
 
@@ -553,16 +568,25 @@ export const register: Register = (on, options) => {
     const explanation = isOpen ? fieldOf(e.props.input, 'description') : undefined
     const pieces = plan !== undefined ? split(plan) : explanation !== undefined ? [asPiece(explanation)] : []
     const theirs = (await theirsOf($, pieces, request)) ?? []
-    const hasTranslation = theirs.some(text => text !== '')
+    // The original stands in the dialog, so a part of the translation would be of no use.
+    const isThere = theirs.some(Boolean) && !theirs.includes(null)
+    const translation = theirs.includes(null) ? COMING : translationOf(pieces, theirs)
     const planChanges = plan === undefined ? undefined : await changesFor($, e.props.tool_use_id)
-    if (!hasTranslation && planChanges === undefined) return next(e)
+    if (translation === '' && planChanges === undefined) return next(e)
     const { Box, Markdown, Text } = $.ui.resolve(e)
+    // In full screen, the dialog for a plan leaves only the last lines of this row in view.
+    const isCut = plan !== undefined && isOpen && !e.props.isExpanded && e.surface === 'terminal' && e.viewport?.isFullscreen !== false
     return (
       <Box flexDirection="column">
         {await next(e)}
-        {hasTranslation && (
+        {translation !== '' && (
           <Box paddingLeft={2}>
-            <Markdown dimColor={plan === undefined} text={withTranslations(pieces, theirs)} />
+            <Markdown dimColor={!isThere} text={translation} />
+          </Box>
+        )}
+        {isCut && isThere && (
+          <Box paddingLeft={2}>
+            <Text dimColor>{say('wholePlan')}</Text>
           </Box>
         )}
         {planChanges?.changes.map(one => bothWords({ Box, Text }, one, 2, isBilingual))}
@@ -582,14 +606,15 @@ export const register: Register = (on, options) => {
     const comments = (await Promise.all(errored.map(call => commentFor($, call.tool_use_id!)))).filter(comment => comment !== undefined)
     const pending = e.props.isActive ? e.props.calls.filter(call => call.output === undefined && !call.isErrored && !call.isInterrupted) : []
     const explanations = pending.map(call => fieldOf(call.input, 'description')).filter(one => one !== undefined)
-    const theirs = (await Promise.all(explanations.map(one => theirsOf($, [asPiece(one)], request)))).flatMap(one => one ?? []).filter(Boolean)
+    const known = await Promise.all(explanations.map(one => theirsOf($, [asPiece(one)], request)))
+    const theirs = known.flatMap(one => (one === undefined ? [] : one[0] || signFor(one, 0))).filter(Boolean)
     if (theirs.length === 0 && comments.length === 0) return next(e)
     const { Box, Text } = $.ui.resolve(e)
     return (
       <Box flexDirection="column">
         {await next(e)}
         {comments.map(comment => bothWords({ Box, Text }, comment, 5, isBilingual))}
-        {theirs.length > 0 && <Text dimColor>{`  ${theirs.join(' · ')}`}</Text>}
+        {theirs.length > 0 && <Text dimColor={!known.flat().some(Boolean)}>{`  ${theirs.join(' · ')}`}</Text>}
       </Box>
     )
   })

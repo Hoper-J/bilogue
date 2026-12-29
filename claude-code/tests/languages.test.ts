@@ -267,10 +267,30 @@ describe('the settings', () => {
     })
   }
 
+  for (const setting of ['promptLanguage', 'replyLanguage']) {
+    test(`take no ${setting} that is none, and say so at once`, SPANISH, async ($, on) => {
+      const around = world(on)
+      translator(on, {})
+      const { deny } = await ($ as any).config.set({ key: `bilogue.${setting}`, value: ' asdf ' })
+      expect(deny).toBe('Not changed: asdf is not a language.')
+      expect(around.set).toEqual({})
+    })
+  }
+
+  for (const [name, fails] of [['is one', undefined], ['the translator says nothing about', noAnswer]] as const) {
+    test(`take a language that ${name}`, SPANISH, async ($, on) => {
+      const around = world(on)
+      if (fails === undefined) translator(on, {})
+      else on('model.complete', fails)
+      await ($ as any).config.set({ key: 'bilogue.promptLanguage', value: 'chinese' })
+      expect(around.set).toEqual({ 'bilogue.promptLanguage': 'chinese' })
+    })
+  }
+
   test('ask no model about an empty name, or about anything else', SPANISH, async ($, on) => {
     const around = world(on)
     const asked = translator(on, {})
-    const changes = { 'bilogue.promptTranslator': '', 'bilogue.promptLanguage': 'Japanese', 'other.promptTranslator': 'x', model: 'opus' }
+    const changes = { 'bilogue.promptTranslator': '', 'bilogue.promptLanguage': '', 'other.promptTranslator': 'x', model: 'opus' }
     for (const [key, value] of Object.entries(changes)) await ($ as any).config.set({ key, value })
     expect([around.set, asked]).toEqual([changes, []])
   })
@@ -318,6 +338,17 @@ describe('the settings', () => {
     })
   }
 
+  test('leave no notice from before standing while it is still found out what they mean', CHINESE, async ($, on) => {
+    const around = world(on)
+    const saidBefore: (string | undefined)[][] = []
+    on('model.complete', () => {
+      saidBefore.push([...around.statuses])
+      return noAnswer()
+    })
+    await begin($, around)
+    expect(saidBefore[0]).toEqual([undefined])
+  })
+
   test('that name no language leave everything as it is', between('asdf'), async ($, on) => {
     const around = world(on)
     const entered = session(on)
@@ -332,58 +363,103 @@ describe('the settings', () => {
 
 describe('the initial setup', () => {
   type Dialog = { question: string; options: string[] }
+  type Answer = string | Error | (() => Promise<string>)
   /** Stands for the question dialog: keeps what it showed, and gives these answers. */
-  const dialog = (on: any, ...answers: (string | Error)[]): Dialog[] => {
+  const dialog = (on: any, ...answers: Answer[]): Dialog[] => {
     const shown: Dialog[] = []
-    on('tool.call', { tool: 'AskUserQuestion' }, ($: unknown, e: any) => {
+    on('tool.call', { tool: 'AskUserQuestion' }, async ($: unknown, e: any) => {
       const [one] = e.questions
       shown.push({ question: one.question, options: one.options.map((option: { label: string }) => option.label) })
       const given = answers[shown.length - 1]!
-      return given instanceof Error ? { deny: given.message } : { result: { questions: e.questions, answers: { [one.question]: given } } }
+      if (given instanceof Error) return { deny: given.message }
+      return { result: { questions: e.questions, answers: { [one.question]: typeof given === 'string' ? given : await given() } } }
     })
     return shown
   }
+  const REPLIES = 'Which language should replies be translated into?'
+  const PROMPTS = 'Which language should prompts be translated into?'
 
-  test('asks which language replies are translated into, and offers the client language first', {}, async ($, on) => {
+  test('asks for both languages, one right after the other, and offers the client language first both times', {}, async ($, on) => {
     const around = world(on, { client: 'chinese' })
-    translator(on, {})
-    const shown = dialog(on, '日本語')
+    const requests: string[] = []
+    on('model.complete', ($, e) => {
+      requests.push(String(e.prompt))
+      return answer({ isLanguage: true, code: 'zh' })
+    })
+    const shown = dialog(on, '日本語', 'English')
     await begin($, around)
-    expect(shown).toEqual([{ question: 'Which language should replies be translated into?', options: ['中文', 'English', 'Español', '日本語'] }])
-    expect(around.set).toEqual({ 'bilogue.replyLanguage': '日本語' })
-    expect(around.store.get('setup')).toBe('prompt language')
+    expect(shown).toEqual([
+      { question: REPLIES, options: ['中文', 'English', 'Español', '日本語'] },
+      { question: PROMPTS, options: ['中文 (set in Claude Code)', 'English', '日本語'] },
+    ])
+    expect(around.set).toEqual({ 'bilogue.replyLanguage': '日本語', 'bilogue.promptLanguage': 'English' })
+    expect(around.store.get('setup')).toBe('done')
+    // Nothing had to be translated or looked up in between: only what the client language is, before the first question.
+    expect(requests).toEqual(['chinese'])
+  })
+
+  test('takes the client language by the name it has in Claude Code', {}, async ($, on) => {
+    const around = world(on, { client: '日本語' })
+    translator(on, {})
+    dialog(on, '简体中文', '日本語 (set in Claude Code)')
+    await begin($, around)
+    expect(around.set).toEqual({ 'bilogue.replyLanguage': '简体中文', 'bilogue.promptLanguage': '日本語' })
   })
 
   test('offers what the system is set to, by its own name', {}, async ($, on) => {
     const around = world(on, { env: { LANG: 'ko_KR.UTF-8' } })
-    const shown = dialog(on, '한국어')
+    const shown = dialog(on, '한국어', 'English')
     await begin($, around)
-    expect(shown[0]?.options).toEqual(['한국어', '简体中文', 'English', 'Español'])
-    expect(around.set).toEqual({ 'bilogue.replyLanguage': '한국어' })
+    expect(shown.map(one => one.options)).toEqual([['한국어', 'English', '简体中文', 'Español'], ['English', '한국어', '简体中文']])
+    expect(around.set).toEqual({ 'bilogue.replyLanguage': '한국어', 'bilogue.promptLanguage': 'English' })
   })
 
-  test('then asks which one prompts are translated into, in the language just chosen', CHINESE, async ($, on) => {
-    const around = world(on, { client: '日本語', stored: { setup: 'prompt language' } })
-    translator(on, {})
-    const shown = dialog(on, '日语 («set in Claude Code»)')
-    await begin($, around)
-    expect(shown).toEqual([{ question: '«Which language should prompts be translated into?»', options: ['日语 («set in Claude Code»)', '英语', '简体中文'] }])
-    expect(around.set).toEqual({ 'bilogue.promptLanguage': '日本語' })
-    expect(around.store.get('setup')).toBe('done')
-  })
+  for (const [name, env] of [['is set to English', { LANG: 'en_US.UTF-8' }], ['tells no language', { LANG: 'C.UTF-8' }]] as const) {
+    test(`has English as its default when the system ${name}`, {}, async ($, on) => {
+      const around = world(on, { env })
+      const shown = dialog(on, new Error('The user closed it'))
+      await begin($, around)
+      expect(shown[0]?.options).toEqual(['English', '简体中文', 'Español', '日本語'])
+    })
+  }
 
-  test('offers English first when Claude Code is not set, and takes what is typed', CHINESE, async ($, on) => {
-    const around = world(on, { stored: { setup: 'prompt language' } })
-    translator(on, {})
-    const shown = dialog(on, ' Deutsch ')
-    await begin($, around)
-    expect(shown[0]?.options).toEqual(['英语', '简体中文', '西班牙语'])
-    expect(around.set).toEqual({ 'bilogue.promptLanguage': 'Deutsch' })
-  })
-
-  test('is not repeated once the dialog was closed, and the hint stays', {}, async ($, on) => {
+  test('takes what is typed, and asks again when that is no language', {}, async ($, on) => {
     const around = world(on)
-    const shown = dialog(on, new Error('The user closed it'))
+    translator(on, {})
+    const shown = dialog(on, 'mira el login', ' Deutsch ', 'English')
+    await begin($, around)
+    expect(shown.map(one => one.question)).toEqual([REPLIES, `mira el login is not a language. ${REPLIES}`, PROMPTS])
+    expect(around.set).toEqual({ 'bilogue.replyLanguage': 'Deutsch', 'bilogue.promptLanguage': 'English' })
+  })
+
+  test('has prompts translated from the first answer on, however long the settings take', {}, async ($, on) => {
+    const around = world(on)
+    const entered = session(on)
+    const asked = translator(on, { 'corrige el login': 'fix the login', 'y sube los cambios': '推送更改' })
+    dialog(on, 'Español', async () => {
+      await $.prompt.submit(prompt('corrige el login'))
+      return '简体中文'
+    })
+    await begin($, around)
+    await $.prompt.submit(prompt('y sube los cambios'))
+    expect(entered).toEqual(['fix the login', '推送更改'])
+    expect(asked.map(one => /into (\S+)\./.exec(one.system)?.[1])).toEqual(['English', '简体中文'])
+  })
+
+  test('keeps the first answer when the second dialog is closed', {}, async ($, on) => {
+    const around = world(on)
+    dialog(on, 'Español', new Error('The user closed it'))
+    await begin($, around)
+    expect(around.set).toEqual({ 'bilogue.replyLanguage': 'Español' })
+    expect([around.store.get('setup'), around.status]).toEqual(['done', undefined])
+  })
+
+  test('is not repeated once the first dialog was closed, and then there is a hint', {}, async ($, on) => {
+    const around = world(on)
+    const shown = dialog(on, async () => {
+      expect(around.status).toBe(undefined)
+      throw new Error('The user closed it')
+    })
     await begin($, around)
     await begin($, around)
     expect(shown.length).toBe(1)

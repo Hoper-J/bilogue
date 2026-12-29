@@ -19,9 +19,9 @@ export const unknown = () => ({ value: { isAnswered: false, reason: 'api-error',
 /** What was asked of the translator: the text to translate, and the whole request. */
 export type Asked = { text: string; system: string; prompt: string; model: string }
 
-const messageIn = (prompt: string) => /<message>\n([\s\S]*)\n<\/message>/.exec(prompt)?.[1] ?? prompt
+export const messageIn = (prompt: string) => /<message>\n([\s\S]*)\n<\/message>/.exec(prompt)?.[1] ?? prompt
 
-const CODES: Record<string, string> = { Spanish: 'es', 简体中文: 'zh-Hans', chinese: 'zh', 日本語: 'ja' }
+const CODES: Record<string, string> = { Spanish: 'es', Deutsch: 'de', 简体中文: 'zh-Hans', chinese: 'zh', 日本語: 'ja' }
 
 /** Answers what Bilogue asks a translator about for itself: what a language name means, and its own texts. */
 function forItself(system: string, prompt: string) {
@@ -82,7 +82,7 @@ export const failures: [string, (on: On) => void][] = [
 
 /** Stands for Claude Code around the mod: its settings, the mod's own store, the clock and the status line. */
 export function world(on: On, { client, stored = {}, env = {} }: { client?: string; stored?: Record<string, unknown>; env?: Record<string, string> } = {}) {
-  const around = { clock: mock.clock(on), store: new Map(Object.entries(stored)), status: undefined as string | undefined, toast: undefined as string | undefined, set: {} as Record<string, unknown> }
+  const around = { clock: mock.clock(on), store: new Map(Object.entries(stored)), status: undefined as string | undefined, statuses: [] as (string | undefined)[], toast: undefined as string | undefined, set: {} as Record<string, unknown> }
   on('session.start', () => ({ cwd: '/' }))
   on('settings.read', () => ({ value: client === undefined ? {} : { language: client } }) as never)
   on('store.get', ($, e) => ({ value: around.store.get(e.key) }))
@@ -90,12 +90,18 @@ export function world(on: On, { client, stored = {}, env = {} }: { client?: stri
     around.store.set(e.key, e.value)
     return { value: undefined }
   })
+  on('store.delete', ($, e) => {
+    around.store.delete(e.key)
+    return { value: undefined }
+  })
+  on('store.keys', () => ({ value: [...around.store.keys()] }))
   on('config.set', ($, e) => {
     around.set[e.key] = e.value
     return { value: e.value }
   })
   on('ui.status', ($, e) => {
     around.status = e.text
+    around.statuses.push(e.text)
     return { value: undefined }
   })
   on('ui.toast', ($, e) => {

@@ -48,9 +48,9 @@ What a command does, translated:
 
 ![A permission prompt for npm run build, with the explanation of the command in Chinese above it](../docs/permission.png)
 
-Claude Code's prompt history keeps only the translation that was sent. Bilogue shows what you first typed along with it:
+Claude Code's prompt history keeps only the translation that was sent. Bilogue puts what you typed back into the input box, so you can change your own words:
 
-![The input box after the up arrow: the English prompt that was sent, and dimmed beneath it the Chinese one that was typed](../docs/up-arrow.png)
+![The input box after the up arrow: the Chinese prompt that was typed, and dimmed beneath it the English one that was sent](../docs/up-arrow.png)
 
 **Note**: Blocks of code and pasted text that shows as `[Pasted text #1]` are not translated. The names and settings that commands such as `/rename` and `/model` take stay as typed. Files, command output, and the skills and commands themselves are never changed.
 
@@ -58,8 +58,11 @@ Claude Code's prompt history keeps only the translation that was sent. Bilogue s
 
 Your prompts and the translations are saved with the conversation, in encoded form, in Claude Code's own session file. How many fit is up to Claude Code. When you open a conversation again, nothing is translated a second time.
 
+Your last 500 prompts are also kept as you typed them, encoded, in `~/.claude/plugins/store`, so that the up arrow finds your words in a new conversation, too. They stay there when you delete a conversation.
+
 ## Good to know
 
+- Translations are made on your own account and count towards its usage.
 - Messages that come in through a channel, such as Slack or Telegram, are not translated.
 - In full screen, the dialog for a plan leaves only the last lines of the translation in view. `ctrl+o` shows all of it, and once more brings the dialog back.
 - In the sidebar that `/plan` opens in some sessions, the plan stands without a translation.

@@ -111,6 +111,24 @@ describe('the chat that /btw opens', () => {
     expect(await draw(chat(['q', 'It has room.\n\nNot much.']))).toContain('No mucho.')
   })
 
+  test('says what is on its way, and what could not be translated', async (_, on) => {
+    const { $, clock, draw } = atHand(on)
+    const complete = $.model.complete
+    ;($ as any).model.complete = async (ask: any) => {
+      await clock.sleep(1000)
+      return ask.prompt.includes('Lost.') ? { isAnswered: false, reason: 'timeout' } : complete(ask)
+    }
+    // Texts of its own here, too.
+    const tree = chat(['q', 'Lost.\n\nFound.'])
+    await draw(tree)
+    await clock.advance(1000)
+    expect((await draw(tree)).split('…').length).toBe(2)
+    await clock.advance(3000)
+    const drawn = await draw(tree)
+    expect(drawn).toContain('Could not be translated.')
+    expect(drawn.split('…').length).toBe(1)
+  })
+
   test('is left as it is where there is nothing to say', async (_, on) => {
     const { clock, draw } = atHand(on)
     const tree = chat(['q', 'Otra cosa.'], ['q', ''])

@@ -1,6 +1,6 @@
 {
   "name": "bilogue",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "You read and write in your language while the model works in its own",
   "license": "MIT",
   "types": "./types/index.d.ts",
